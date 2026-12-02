@@ -1,3 +1,33 @@
+pipeline {
+    agent any
+
+    triggers {
+        pollSCM('H/2 * * * *')
+    }
+
+    options {
+        skipDefaultCheckout(true)
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    environment {
+        IMAGE_NAME = 'mansha121/webpage'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                sh 'docker build --pull -t "$IMAGE_NAME:$BUILD_NUMBER" .'
+            }
+        }
+
         stage('Security Scan') {
             steps {
                 sh '''
@@ -29,3 +59,34 @@
                 }
             }
         }
+
+        stage('Deploy to Kubernetes') {
+            steps {
+                withCredentials([file(
+                    credentialsId: 'kubeconfig',
+                    variable: 'KUBECONFIG'
+                )]) {
+                    sh '''
+                        kubectl set image deployment/webpage \
+                          webpage="$IMAGE_NAME:$BUILD_NUMBER" \
+                          -n webapp
+
+                        kubectl rollout status deployment/webpage \
+                          -n webapp --timeout=180s
+
+                        kubectl get pods -n webapp -l app=webpage
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline completed successfully!'
+        }
+        failure {
+            echo 'Pipeline failed. Check the stage logs.'
+        }
+    }
+}
