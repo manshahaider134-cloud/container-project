@@ -22,7 +22,11 @@ pipeline {
             }
         }
 
-        stage('Build Docker Image') {
+               stage('Secret Scan') {
+            steps {
+                sh 'gitleaks git --redact -v --exit-code 1 .'
+            }
+        } stage('Build Docker Image') {
             steps {
                 sh 'docker build --pull -t "$IMAGE_NAME:$BUILD_NUMBER" .'
             }
